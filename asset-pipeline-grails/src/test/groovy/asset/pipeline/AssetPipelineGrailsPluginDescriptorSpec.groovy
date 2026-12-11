@@ -54,6 +54,7 @@ class AssetPipelineGrailsPluginDescriptorSpec extends Specification {
         then:
         plugin != null
         plugin.name == 'assetPipeline'
+        plugin.descriptorResource.filename == 'plugin.json'
         plugin.beforeNames.toList() == ['urlMappings']
         plugin.afterNames.length == 0
         plugin.dependsOnNames.length == 0

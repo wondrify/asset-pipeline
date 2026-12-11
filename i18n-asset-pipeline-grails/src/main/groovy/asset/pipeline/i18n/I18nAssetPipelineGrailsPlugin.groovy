@@ -24,23 +24,4 @@ import grails.plugins.metadata.GrailsPluginDescriptor
 
 @GrailsPluginDescriptor(watchedResources = ['file:./grails-app/i18n/*.properties'])
 class I18nAssetPipelineGrailsPlugin extends Plugin {
-
-    //-- Public methods -------------------------
-
-    void doWithApplicationContext() {
-        
-    }
-
-    void onChange(Map<String, Object> event) {
-        // TODO Implement code that is executed when any artefact that this plugin is
-    }
-
-    void onConfigChange(Map<String, Object> event) {
-        // TODO Implement code that is executed when the project configuration changes.
-        // The event is the same as for 'onChange'.
-    }
-
-    void onShutdown(Map<String, Object> event) {
-        // TODO Implement code that is executed when the application shuts down (optional)
-    }
 }

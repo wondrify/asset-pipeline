@@ -32,6 +32,7 @@ class I18nAssetPipelineGrailsPluginSpec extends Specification {
         then:
         plugin != null
         plugin.name == 'i18nAssetPipeline'
+        plugin.descriptorResource.filename == 'plugin.json'
         plugin.definition.watchedResources.toList() == ['file:./grails-app/i18n/*.properties']
     }
 }
