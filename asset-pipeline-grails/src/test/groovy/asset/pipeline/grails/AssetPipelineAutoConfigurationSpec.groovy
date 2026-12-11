@@ -16,6 +16,10 @@
 package asset.pipeline.grails
 
 import asset.pipeline.AssetPipelineAutoConfiguration
+import grails.boot.config.GrailsPluginAutoConfigurationOrder
+import grails.plugins.metadata.PluginDefinition
+import grails.util.GrailsUtil
+import org.apache.grails.core.plugins.ClasspathPluginFinder
 
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import spock.lang.Specification
@@ -39,9 +43,27 @@ class AssetPipelineAutoConfigurationSpec extends Specification {
     }
 
     void 'the Grails url mappings auto-configuration is still ordered against'() {
-        expect:
-        AssetPipelineAutoConfiguration.getAnnotation(AutoConfiguration).beforeName() ==
-                [URL_MAPPINGS_AUTO_CONFIGURATION] as String[]
+        given: 'the asset-pipeline plugin descriptor alongside a urlMappings plugin descriptor'
+        List<PluginDefinition> definitions = new ClasspathPluginFinder()
+                .findClasspathPlugins(getClass().classLoader, GrailsUtil.grailsVersion)
+                .collect { it.definition }
+        if (!definitions.any { it.pluginName == 'urlMappings' }) {
+            definitions << new PluginDefinition(
+                    'urlMappings',
+                    'org.grails.plugins.web.mapping.UrlMappingsGrailsPlugin',
+                    GrailsUtil.grailsVersion,
+                    null,
+                    URL_MAPPINGS_AUTO_CONFIGURATION,
+                    [], [], [], [], [], [], [], [], [], [], [], [], []
+            )
+        }
+
+        when: 'Grails computes the runtime auto-configuration ordering from the plugin graph'
+        Map<String, GrailsPluginAutoConfigurationOrder.SiblingOrder> order =
+                GrailsPluginAutoConfigurationOrder.computeOrder(definitions)
+
+        then:
+        order[AssetPipelineAutoConfiguration.name]?.before()?.contains(URL_MAPPINGS_AUTO_CONFIGURATION)
     }
 
     private static ClassLoader withoutUrlMappings() {
