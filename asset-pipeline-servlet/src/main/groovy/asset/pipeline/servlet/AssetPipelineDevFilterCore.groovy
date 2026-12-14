@@ -41,7 +41,19 @@ class AssetPipelineDevFilterCore {
 			filterChain.doFilter(request, response)
 			return
 		}
-		String fileUri = assetUrl.path
+		// A root path with no asset of its own is answered with the first of its stand-ins that has one
+		for(final String candidate in assetUrl.candidates) {
+			serve(candidate, path, request, response)
+			if(response.committed) {
+				return
+			}
+		}
+		filterChain.doFilter(request, response)
+	}
+
+	// Answers the request with the asset if there is one, and leaves the response as it was if there is not
+	private void serve(final String assetPath, final String path, final HttpServletRequest request, final HttpServletResponse response) {
+		String fileUri = assetPath
 		if(fileUri.startsWith('/')) {
 			fileUri = fileUri.substring(1)
 		}
@@ -66,10 +78,6 @@ class AssetPipelineDevFilterCore {
 			} catch(final e) {
 				log.fine("File Transfer Aborted (Probably by the user): ${e.getMessage()}")
 			}
-		}
-
-		if(!response.committed) {
-			filterChain.doFilter(request, response)
 		}
 	}
 }

@@ -39,7 +39,8 @@ class AssetPipelineService {
 	public FilterRegistrationBean assetPipelineFilterBean() {
 		// Read first, so that a rejected entry stops the application before anything is registered with AssetPipelineConfigHolder
 		Binder binder = Binder.get(applicationContext.environment)
-		List<String> rootPaths = AssetPaths.rootPaths(binder.bind('assets.root-paths', Bindable.listOf(String)).orElse([]), MAPPING)
+		// Not set at all, the icons browsers ask for at the root are served; set to an empty list, none is
+		List<String> rootPaths = AssetPaths.rootPathsOrDefault(binder.bind('assets.root-paths', Bindable.listOf(String)).orElse(null), MAPPING)
 		List<String> immutable = binder.bind('assets.immutable', Bindable.listOf(String)).orElse([])
 		AssetPaths.immutable(immutable)
 		if(immutable) {

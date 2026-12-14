@@ -62,6 +62,9 @@ class AssetPipelineGrailsPluginSpec extends Specification {
         AssetPipelineConfigHolder.config = [:]
     }
 
+    // The urls registered at the root for an application that does not set grails.assets.rootPaths
+    static final List<String> DEFAULT_ROOT_URLS = AssetPaths.DEFAULT_ROOT_PATHS.collect { '/' + it }
+
     void 'the filter is contributed as a nested bean definition rather than a constructed instance'() {
         when: 'the plugin contributes its bean definitions'
         BeanDefinition registration = filterRegistrationDefinition()
@@ -76,7 +79,7 @@ class AssetPipelineGrailsPluginSpec extends Specification {
 
         and: 'the rest of the registration is unchanged'
         registration.propertyValues.getPropertyValue('order').value == GrailsFilters.ASSET_PIPELINE_FILTER.order
-        registration.propertyValues.getPropertyValue('urlPatterns').value == ['/assets/*']
+        registration.propertyValues.getPropertyValue('urlPatterns').value == ['/assets/*'] + DEFAULT_ROOT_URLS
     }
 
     void 'the container instantiates the filter and it still initialises when the servlet container starts it'() {
@@ -129,7 +132,30 @@ class AssetPipelineGrailsPluginSpec extends Specification {
         expect:
         registrarDefinitions(mapping: 'static')
                 .getBeanDefinition('assetPipelineFilter')
-                .propertyValues.getPropertyValue('urlPatterns').value == ['/static/*']
+                .propertyValues.getPropertyValue('urlPatterns').value == ['/static/*'] + DEFAULT_ROOT_URLS
+    }
+
+    void 'an application that does not set rootPaths has the icons browsers ask for at the root registered as exact urls'() {
+        expect:
+        urlPatterns([:]) == ['/assets/*', '/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']
+    }
+
+    void 'rootPaths set to #none registers no url outside the mapping'() {
+        expect: 'the application has switched the default off'
+        urlPatterns(rootPaths: none) == ['/assets/*']
+
+        and:
+        registrarDefinitions(rootPaths: none).getBeanDefinition('assetPipelineFilter')
+                .propertyValues.getPropertyValue('filter').value
+                .propertyValues.getPropertyValue('rootPaths').value == []
+
+        where:
+        none << [[], '']
+    }
+
+    void 'the root paths an application lists replace the default ones'() {
+        expect:
+        urlPatterns(rootPaths: ['apple-touch-icon.png']) == ['/assets/*', '/apple-touch-icon.png']
     }
 
     void 'each root path reaches the filter as an exact url pattern, from #rootPaths'() {
@@ -263,6 +289,24 @@ class AssetPipelineGrailsPluginSpec extends Specification {
                 ['grails.assets.rootPaths': ['favicon.ico', 'apple-touch-icon.png']],
                 ['grails.assets.rootPaths[0]': 'favicon.ico', 'grails.assets.rootPaths[1]': 'apple-touch-icon.png']
         ]
+    }
+
+    void 'started by the plugin with grails.assets.rootPaths #set, the filter serves #rootPaths at the root'() {
+        given:
+        configure(properties)
+
+        when:
+        startWithPlugin()
+
+        then:
+        startedFilter().rootPaths as List == rootPaths
+        applicationContext.getBean('assetPipelineFilter', FilterRegistrationBean).urlPatterns as List == ['/assets/*'] + rootPaths.collect { '/' + it }
+
+        where:
+        set                | properties                      | rootPaths
+        'not set'          | [:]                             | AssetPaths.DEFAULT_ROOT_PATHS
+        'an empty list'    | ['grails.assets.rootPaths': []] | []
+        'an empty string'  | ['grails.assets.rootPaths': ''] | []
     }
 
     private AssetPipelineFilter startedFilter() {

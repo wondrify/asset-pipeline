@@ -18,6 +18,7 @@ import org.junit.AfterClass
 import org.junit.BeforeClass
 import org.junit.Test
 
+import static org.junit.Assert.assertArrayEquals
 import static org.junit.Assert.assertEquals
 
 /**
@@ -27,7 +28,7 @@ import static org.junit.Assert.assertEquals
  */
 class AssetPipelineServletContextPathTest {
     private static final String CSS = """body { font-family: "Comic Sans", sans-serif; }"""
-    private static final List<String> ROOT_PATHS = ['test.css', 'assets-test.css', 'empty.txt']
+    private static final List<String> ROOT_PATHS = ['test.css', 'assets-test.css', 'empty.txt', 'apple-touch-icon-precomposed.png', 'apple-touch-icon-120x120.png']
     private static final List<String> URL_PATTERNS = ['/assets/*', '/test.js'] + ROOT_PATHS.collect { "/${it}".toString() }
 
     private static Server server
@@ -48,7 +49,7 @@ class AssetPipelineServletContextPathTest {
         prodFilter.assetPipelineServletResourceRepository = new AssetPipelineServletResourceRepository() {
             @Override
             AssetPipelineServletResource getResource(String path) {
-                return path in ['/test.css', '/assets-test.css', '/test.js', '/my icon.css'] ? new FixtureResource("fixtures/test.css") : null
+                return path in ['/test.css', '/assets-test.css', '/test.js', '/my icon.css', '/apple-touch-icon.png'] ? new FixtureResource("fixtures/test.css") : null
             }
 
             @Override
@@ -146,6 +147,31 @@ class AssetPipelineServletContextPathTest {
         HttpResponse res = Request.Get("http://localhost:${port}/app/assets-test.css").execute().returnResponse()
         assertEquals(200, res.statusLine.statusCode)
         assertEquals('public, max-age=31536000', res.getFirstHeader('Cache-Control')?.value)
+    }
+
+    @Test
+    void testAppleTouchIconStandsInForTheNamesItHasNoAssetFor() {
+        // The application has apple-touch-icon.png alone, and is asked for it under the other names iOS looks for
+        assertServed("/app/apple-touch-icon-precomposed.png")
+        assertServed("/app/apple-touch-icon-120x120.png")
+    }
+
+    @Test
+    void testAppleTouchIconStandsInForTheNamesItHasNoAssetForInDevelopment() {
+        byte[] icon = new File('src/test/resources/fixtures/apple-touch-icon.png').bytes
+        ['/dev/apple-touch-icon-precomposed.png', '/dev/apple-touch-icon-120x120.png'].each { String uri ->
+            HttpResponse res = Request.Get("http://localhost:${port}${uri}").execute().returnResponse()
+            assertEquals(uri, 200, res.statusLine.statusCode)
+            assertEquals(uri, 'image/png', res.getFirstHeader('Content-Type')?.value)
+            assertArrayEquals(uri, icon, EntityUtils.toByteArray(res.getEntity()))
+        }
+    }
+
+    @Test
+    void testAssetUnderTheMappingHasNoStandIn() {
+        // A page names the asset it asks for there, so a missing one stays missing
+        assertStatus("/app/assets/apple-touch-icon-precomposed.png", 404)
+        assertStatus("/dev/assets/apple-touch-icon-precomposed.png", 404)
     }
 
     @Test

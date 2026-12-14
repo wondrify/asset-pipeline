@@ -56,7 +56,8 @@ public class AssetPipelineBeanDefinitionRegistrar implements BeanDefinitionRegis
 
     public AssetPipelineBeanDefinitionRegistrar(Map<String, Object> assetsConfig) {
         this.mapping = mappingOf(assetsConfig);
-        this.rootPaths = List.copyOf(AssetPaths.rootPaths(assetsConfig == null ? null : assetsConfig.get("rootPaths"), this.mapping));
+        // Not set at all, the icons browsers ask for at the root are served; set to an empty list, none is.
+        this.rootPaths = List.copyOf(AssetPaths.rootPathsOrDefault(assetsConfig == null ? null : assetsConfig.get("rootPaths"), this.mapping));
     }
 
     @Override

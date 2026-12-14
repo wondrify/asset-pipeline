@@ -15,6 +15,7 @@
  */
 package asset.pipeline.springboot
 
+import asset.pipeline.AssetPaths
 import asset.pipeline.AssetPipelineConfigHolder
 import asset.pipeline.fs.AssetResolver
 import org.springframework.boot.autoconfigure.AutoConfigurations
@@ -95,10 +96,24 @@ class AssetPipelineAutoConfigurationSpec extends Specification {
         expect:
         contextRunner().run { context ->
             FilterRegistrationBean registration = context.getBean(FilterRegistrationBean)
-            assert registration.urlPatterns.toList() == ['/assets/*']
+            // everything under /assets, and the icons browsers ask for at the root, which assets.rootPaths is unless set
+            assert registration.urlPatterns.toList() == ['/assets/*', '/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png']
             // built without a manifest, so what serves an asset is what compiles it as it is asked for
             assert registration.filter instanceof AssetPipelineDevFilter
+            assert (registration.filter as AssetPipelineDevFilter).assetPipelineDevFilterCoreStandalone.rootPaths as List == AssetPaths.DEFAULT_ROOT_PATHS
         }
+    }
+
+    void 'assets.rootPaths set to nothing serves no asset at the root, from #property'() {
+        expect: 'the application has switched the default off'
+        contextRunner().withPropertyValues(property).run { context ->
+            FilterRegistrationBean registration = context.getBean(FilterRegistrationBean)
+            assert registration.urlPatterns.toList() == ['/assets/*']
+            assert (registration.filter as AssetPipelineDevFilter).assetPipelineDevFilterCoreStandalone.rootPaths.empty
+        }
+
+        where: 'an empty list in application.yml reaches the binder as an empty value'
+        property << ['assets.rootPaths=', 'assets.root-paths=']
     }
 
     void 'each of assets.rootPaths is registered as an exact url, from #properties'() {

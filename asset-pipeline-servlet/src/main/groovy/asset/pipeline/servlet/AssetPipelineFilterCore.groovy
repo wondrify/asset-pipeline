@@ -54,7 +54,19 @@ class AssetPipelineFilterCore {
 			filterChain.doFilter(request, response)
 			return
 		}
-		String fileUri = AssetHelper.normalizePath(assetUrl.path) //JETTY Security bug, we MUST prevent reverse
+		// A root path with no asset of its own is answered with the first of its stand-ins that has one
+		for(final String candidate in assetUrl.candidates) {
+			serve(candidate, path, request, response)
+			if(response.committed) {
+				return
+			}
+		}
+		filterChain.doFilter(request, response)
+	}
+
+	// Answers the request with the asset if there is one, and leaves the response as it was if there is not
+	private void serve(final String assetPath, final String path, final HttpServletRequest request, final HttpServletResponse response) {
+		String fileUri = AssetHelper.normalizePath(assetPath) //JETTY Security bug, we MUST prevent reverse
 		final Properties manifest = AssetPipelineConfigHolder.manifest
 		String manifestPath = fileUri
 		if(fileUri.startsWith('/')) {
@@ -125,10 +137,6 @@ class AssetPipelineFilterCore {
 			} else {
 				response.flushBuffer()
 			}
-		}
-
-		if(!response.committed) {
-			filterChain.doFilter(request, response)
 		}
 	}
 }

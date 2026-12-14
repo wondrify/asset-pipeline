@@ -25,6 +25,7 @@ import static org.junit.Assert.assertNotNull
 class AssetPipelineServletManifestTest {
     private static final String CSS = """body { font-family: "Comic Sans", sans-serif; }"""
     private static final String DIGESTED = 'test-0123456789abcdef.css'
+    private static final String TOUCH_ICON = 'apple-touch-icon-fedcba9876543210.png'
     /** The tag of plain.css, which the manifest maps to itself as the compiler writes it with enableDigests off: the digest of fixtures/test.css */
     private static final String PLAIN_ETAG = '"plain-df1c8fa6ba62e00edd26c0d5c79f3290.css"'
 
@@ -38,15 +39,16 @@ class AssetPipelineServletManifestTest {
         Properties manifest = new Properties()
         manifest.setProperty('test.css', DIGESTED)
         manifest.setProperty('plain.css', 'plain.css')
+        manifest.setProperty('apple-touch-icon.png', TOUCH_ICON)
         AssetPipelineConfigHolder.manifest = manifest
 
         AssetPipelineFilter filter = new AssetPipelineFilter()
         filter.mapping = 'assets'
-        filter.rootPaths = ['test.css']
+        filter.rootPaths = ['test.css', 'apple-touch-icon-precomposed.png']
         filter.assetPipelineServletResourceRepository = new AssetPipelineServletResourceRepository() {
             @Override
             AssetPipelineServletResource getResource(String path) {
-                return path == DIGESTED || path == 'plain.css' ? new FixtureResource('fixtures/test.css') : null
+                return path in [DIGESTED, 'plain.css', TOUCH_ICON] ? new FixtureResource('fixtures/test.css') : null
             }
 
             @Override
@@ -59,7 +61,7 @@ class AssetPipelineServletManifestTest {
         context.setBaseResource(ResourceFactory.of(context).newResource(new File('src/test/resources/web-app').absoluteFile.toPath()))
         context.setContextPath('/')
         FilterHolder holder = new FilterHolder(filter)
-        ['/assets/*', '/test.css'].each { String pattern ->
+        ['/assets/*', '/test.css', '/apple-touch-icon-precomposed.png'].each { String pattern ->
             context.addFilter(holder, pattern, EnumSet.of(DispatcherType.REQUEST))
         }
 
@@ -78,6 +80,14 @@ class AssetPipelineServletManifestTest {
     @Test
     void testRootPathIsRevalidatedRatherThanCachedForAYear() {
         assertServed('/test.css', 'no-cache')
+    }
+
+    @Test
+    void testRootPathWithNoAssetIsAnsweredWithItsStandInAndValidatedAsThatAsset() {
+        // The manifest lists apple-touch-icon.png alone, whose digested name the ETag carries
+        assertServed('/apple-touch-icon-precomposed.png', 'no-cache', "\"${TOUCH_ICON}\"")
+        HttpResponse res = Request.Get("http://localhost:${port}/apple-touch-icon-precomposed.png").setHeader('If-None-Match', "\"${TOUCH_ICON}\"").execute().returnResponse()
+        assertEquals(304, res.statusLine.statusCode)
     }
 
     @Test
