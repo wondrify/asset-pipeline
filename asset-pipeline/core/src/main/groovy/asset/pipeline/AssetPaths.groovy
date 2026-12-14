@@ -23,6 +23,7 @@ import java.nio.file.FileSystems
 import java.nio.file.Path
 import java.nio.file.PathMatcher
 import java.nio.file.Paths
+import java.util.regex.Matcher
 import java.util.regex.Pattern
 
 /**
@@ -58,6 +59,16 @@ final class AssetPaths {
 
     /** A run of slashes, which a container reads as one when it maps a request. */
     private static final Pattern REPEATED_SLASHES = Pattern.compile(/\/{2,}/)
+
+    /**
+     * The root paths of an application that does not set {@code rootPaths}: the icons browsers ask for by a fixed
+     * name at the root of a site, whatever a page links to. Each is served only where the application has that asset,
+     * or one that stands in for it, as {@link #standIns} gives them.
+     */
+    static final List<String> DEFAULT_ROOT_PATHS = ['favicon.ico', 'apple-touch-icon.png', 'apple-touch-icon-precomposed.png'].asImmutable()
+
+    /** An apple-touch-icon asked for under another name: its directory, its size if it has one, and the rest of its name. */
+    private static final Pattern TOUCH_ICON_VARIANT = Pattern.compile(/((?:.*\/)?apple-touch-icon)(-\d+x\d+)?(-precomposed)?\.png/)
 
     private AssetPaths() {
     }
@@ -108,6 +119,46 @@ final class AssetPaths {
             paths << path
         }
         return new ArrayList<String>(paths)
+    }
+
+    /**
+     * The root paths an application serves, read from its {@code rootPaths} setting: the entries of the setting, or
+     * {@link #DEFAULT_ROOT_PATHS} when the application does not set it. A setting that is given but lists nothing, an
+     * empty list or a blank string, serves no asset at the root.
+     * @param configured the setting as {@link #rootPaths} reads it, or null when the application does not set it
+     * @param mapping the url the filter serves assets under, without slashes
+     * @return the paths without a leading slash, each once
+     * @throws IllegalArgumentException for a configured entry that does not name exactly one asset outside the mapping
+     */
+    static List<String> rootPathsOrDefault(Object configured, String mapping) {
+        if(configured != null) {
+            return rootPaths(configured, mapping)
+        }
+        // The defaults are not the application's to correct, so one a mapping of the same name already serves is left out
+        return DEFAULT_ROOT_PATHS.findAll { String path -> !mapping || path != mapping }
+    }
+
+    /**
+     * The assets that stand in for a root path that has no asset of its own, in the order to try them. An
+     * apple-touch-icon is asked for under several names: with {@code -precomposed}, with the size of the device's
+     * icon, such as {@code apple-touch-icon-120x120.png}, or with both, and iOS goes on to the plainer names when one
+     * is missing. An application with only some of those files is asked for the others all the same, so a name with
+     * {@code -precomposed} is answered with the one without it, and either with the plain
+     * {@code apple-touch-icon.png} beside it. Every stand-in has the media type of the path it stands in for.
+     * @param path a root path, with or without its leading slash
+     * @return the stand-ins, written as the path is; empty for a path that has none
+     */
+    static List<String> standIns(String path) {
+        Matcher matcher = TOUCH_ICON_VARIANT.matcher(path)
+        if(!matcher.matches() || (matcher.group(2) == null && matcher.group(3) == null)) {
+            return []
+        }
+        List<String> standIns = []
+        if(matcher.group(2) != null && matcher.group(3) != null) {
+            standIns << matcher.group(1) + matcher.group(2) + '.png'
+        }
+        standIns << matcher.group(1) + '.png'
+        return standIns
     }
 
     // A list setting as configuration gives it: a collection or array, or a comma separated string, the form a system
@@ -327,6 +378,15 @@ final class AssetPaths {
         AssetUrl(String path, boolean rootPath) {
             this.path = path
             this.rootPath = rootPath
+        }
+
+        /**
+         * The assets to look for, in order: the one the request names, then for a root path those that stand in for
+         * it, as {@link AssetPaths#standIns} gives them. An asset under the mapping is asked for by a page that
+         * names it, so it has no stand-in.
+         */
+        List<String> getCandidates() {
+            return rootPath ? [path] + standIns(path) : [path]
         }
     }
 }

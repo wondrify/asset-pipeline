@@ -15,8 +15,12 @@
     {
       "name": "assets.root-paths",
       "type": "java.util.List<java.lang.String>",
-      "description": "Assets also served at the root of the context under their own name, such as favicon.ico or apple-touch-icon.png. Each entry names one asset.",
-      "defaultValue": []
+      "description": "Assets also served at the root of the context under their own name. Each entry names one asset. Unless set, the icons browsers ask for there; an empty list serves none.",
+      "defaultValue": [
+        "favicon.ico",
+        "apple-touch-icon.png",
+        "apple-touch-icon-precomposed.png"
+      ]
     },
     {
       "name": "assets.immutable",

@@ -36,6 +36,8 @@ class AssetPipelineFilterSpec extends Specification {
     static final byte[] FAVICON = [0, 0, 1, 0, 1, 0] as byte[]
     static final byte[] LOGO = [(byte) 0x89, 0x50, 0x4E, 0x47] as byte[]
     static final List<String> ROOT_PATHS = ['favicon.ico', 'assets-logo.png', 'apple-touch-icon.png']
+    // The names an apple-touch-icon is asked for under, of which an application often has only the first
+    static final List<String> TOUCH_ICONS = ['apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'apple-touch-icon-120x120.png', 'apple-touch-icon-120x120-precomposed.png']
     // The MD5 digests of FAVICON, LOGO and '// lib', which the filter computes for a name without one
     static final String FAVICON_DIGEST = 'b57c04a9215494a2a2d90876aa7aeff8'
     static final String LOGO_DIGEST = '3bdaf5969285188ac756c339f69f5c79'
@@ -336,8 +338,116 @@ class AssetPipelineFilterSpec extends Specification {
         start(rootPaths)
     }
 
+    void 'in development, #uri with no asset of its own is answered with the apple-touch-icon beside it'() {
+        given: 'an application with the one icon, asked for under the other names iOS looks for'
+        development(TOUCH_ICONS)
+        new File(root, 'images/apple-touch-icon.png').bytes = LOGO
+
+        when:
+        Exchange exchange = request('', uri)
+
+        then:
+        exchange.response.status == 200
+        exchange.response.contentAsByteArray == LOGO
+        exchange.response.contentType == 'image/png'
+        !exchange.passedOn
+
+        where:
+        uri << ['/apple-touch-icon-precomposed.png', '/apple-touch-icon-120x120.png', '/apple-touch-icon-120x120-precomposed.png']
+    }
+
+    void 'in development, an apple-touch-icon with an asset of its own is answered with it rather than with a stand-in'() {
+        given:
+        development(TOUCH_ICONS)
+        new File(root, 'images/apple-touch-icon.png').bytes = LOGO
+        new File(root, 'images/apple-touch-icon-120x120.png').bytes = FAVICON
+
+        expect: 'its own asset, and for the precomposed name of the same size that one before the plain icon'
+        request('', uri).response.contentAsByteArray == FAVICON
+
+        where:
+        uri << ['/apple-touch-icon-120x120.png', '/apple-touch-icon-120x120-precomposed.png']
+    }
+
+    void 'in development, a root path with neither an asset nor a stand-in that has one passes the request on'() {
+        given:
+        development(TOUCH_ICONS)
+
+        when:
+        Exchange exchange = request('', '/apple-touch-icon-precomposed.png')
+
+        then:
+        exchange.passedOn
+        !exchange.response.committed
+    }
+
+    void 'an asset under the mapping has no stand-in, so a missing apple-touch-icon there is still a 404'() {
+        given:
+        development(TOUCH_ICONS)
+        new File(root, 'images/apple-touch-icon.png').bytes = LOGO
+
+        when:
+        Exchange exchange = request('', '/assets/apple-touch-icon-precomposed.png')
+
+        then:
+        exchange.response.status == 404
+        !exchange.passedOn
+    }
+
+    void 'from a compiled war, #uri with no asset of its own is answered with the apple-touch-icon the manifest lists'() {
+        given:
+        compiled(TOUCH_ICONS)
+        new File(root, 'assets/apple-touch-icon-fedcba9876543210.png').bytes = LOGO
+        AssetPipelineConfigHolder.manifest.setProperty('apple-touch-icon.png', 'apple-touch-icon-fedcba9876543210.png')
+
+        when:
+        Exchange exchange = request('', uri)
+
+        then:
+        exchange.response.status == 200
+        exchange.response.contentAsByteArray == LOGO
+        exchange.response.contentType == 'image/png'
+        !exchange.passedOn
+
+        and: 'revalidated against the icon that was sent, as that icon is under its own name'
+        exchange.response.getHeader('Cache-Control') == 'no-cache'
+        exchange.response.getHeader('ETag') == '"apple-touch-icon-fedcba9876543210.png"'
+
+        and: 'the name without an asset is remembered as missing, so it is looked for once'
+        filter.cache.isMissing(uri.substring(1))
+
+        where:
+        uri << ['/apple-touch-icon-precomposed.png', '/apple-touch-icon-120x120-precomposed.png']
+    }
+
+    void 'from a compiled war, a stand-in is answered 304 to the ETag it was sent with'() {
+        given:
+        compiled(TOUCH_ICONS)
+        new File(root, 'assets/apple-touch-icon-fedcba9876543210.png').bytes = LOGO
+        AssetPipelineConfigHolder.manifest.setProperty('apple-touch-icon.png', 'apple-touch-icon-fedcba9876543210.png')
+
+        when:
+        Exchange exchange = request('', '/apple-touch-icon-precomposed.png', 'GET', ['If-None-Match': '"apple-touch-icon-fedcba9876543210.png"'])
+
+        then:
+        exchange.response.status == 304
+        !exchange.passedOn
+    }
+
+    void 'from a compiled war, a root path with neither an asset nor a stand-in that has one passes the request on'() {
+        given:
+        compiled(TOUCH_ICONS)
+
+        when:
+        Exchange exchange = request('', '/apple-touch-icon-precomposed.png')
+
+        then:
+        exchange.passedOn
+        !exchange.response.committed
+    }
+
     /** Assets compiled ahead of time, as in a war: digested files beside a manifest. */
-    private void compiled() {
+    private void compiled(List<String> rootPaths = ROOT_PATHS) {
         File assets = new File(root, 'assets')
         assets.mkdirs()
         new File(assets, 'favicon-0123456789abcdef.ico').bytes = FAVICON
@@ -345,7 +455,7 @@ class AssetPipelineFilterSpec extends Specification {
         Properties manifest = new Properties()
         manifest.setProperty('favicon.ico', 'favicon-0123456789abcdef.ico')
         AssetPipelineConfigHolder.manifest = manifest
-        start(ROOT_PATHS)
+        start(rootPaths)
     }
 
     /** Assets compiled ahead of time with enableDigests off: each under its own name, which the manifest maps to itself. */
@@ -416,6 +526,35 @@ class AssetPipelineFilterSpec extends Specification {
 
         then:
         own.rootPaths as List == ['favicon.ico', 'apple-touch-icon.png']
+    }
+
+    void 'a filter the application sets up itself serves the default root paths when grails.assets.rootPaths is not set'() {
+        given:
+        AssetPipelineFilter own = new AssetPipelineFilter()
+
+        when:
+        own.afterPropertiesSet()
+
+        then:
+        own.rootPaths as List == AssetPaths.DEFAULT_ROOT_PATHS
+    }
+
+    void 'a filter serves no asset at the root when it is given no root paths, by #given'() {
+        given:
+        AssetPipelineConfigHolder.config = config
+        AssetPipelineFilter own = new AssetPipelineFilter(properties)
+
+        when:
+        own.afterPropertiesSet()
+
+        then: 'an empty list is the application switching the default off, not a setting left out'
+        own.rootPaths.empty
+
+        where:
+        given                         | config          | properties
+        'grails.assets.rootPaths'     | [rootPaths: []] | [:]
+        'grails.assets.rootPaths: \'\'' | [rootPaths: ''] | [:]
+        'the registrar'               | [:]             | [rootPaths: []]
     }
 
     void 'in development, a url the container reads as a root path, dot segments and all, is served as that root path'() {

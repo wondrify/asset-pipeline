@@ -38,6 +38,64 @@ class AssetPathsSpec extends Specification {
         ['/favicon.ico', 'apple-touch-icon.png'] as String[] | ['favicon.ico', 'apple-touch-icon.png']
     }
 
+    void "an application that does not set rootPaths serves the icons browsers ask for at the root"() {
+        expect:
+        AssetPaths.rootPathsOrDefault(null, 'assets') == ['favicon.ico', 'apple-touch-icon.png', 'apple-touch-icon-precomposed.png']
+    }
+
+    void "a rootPaths setting of #configured replaces the default root paths with #paths"() {
+        expect: 'what the application lists and no more, so a setting that lists nothing serves no asset at the root'
+        AssetPaths.rootPathsOrDefault(configured, 'assets') == paths
+        where:
+        configured                      | paths
+        []                              | []
+        ''                              | []
+        ' '                             | []
+        [] as String[]                  | []
+        ['apple-touch-icon.png']        | ['apple-touch-icon.png']
+        'logo.png, /favicon.ico'        | ['logo.png', 'favicon.ico']
+    }
+
+    void "a configured root path is checked as before when the default is replaced"() {
+        when:
+        AssetPaths.rootPathsOrDefault(['*.ico'], 'assets')
+        then:
+        thrown(IllegalArgumentException)
+    }
+
+    void "a mapping named as a default root path already serves it, so the default leaves it out"() {
+        expect:
+        AssetPaths.rootPathsOrDefault(null, 'favicon.ico') == ['apple-touch-icon.png', 'apple-touch-icon-precomposed.png']
+        AssetPaths.rootPathsOrDefault(null, '') == AssetPaths.DEFAULT_ROOT_PATHS
+    }
+
+    void "#path with no asset of its own is answered with #standIns"() {
+        expect:
+        AssetPaths.standIns(path) == standIns
+        where: 'an apple-touch-icon under another name is the plainer one beside it, as iOS itself goes on to look for'
+        path                                              | standIns
+        'apple-touch-icon-precomposed.png'                | ['apple-touch-icon.png']
+        '/apple-touch-icon-precomposed.png'               | ['/apple-touch-icon.png']
+        'apple-touch-icon-120x120.png'                    | ['apple-touch-icon.png']
+        'apple-touch-icon-120x120-precomposed.png'        | ['apple-touch-icon-120x120.png', 'apple-touch-icon.png']
+        '/icons/apple-touch-icon-152x152-precomposed.png' | ['/icons/apple-touch-icon-152x152.png', '/icons/apple-touch-icon.png']
+        'apple-touch-icon.png'                            | []
+        'favicon.ico'                                     | []
+        'apple-touch-icon-retina.png'                     | []
+        'apple-touch-icon-precomposed.jpg'                | []
+        'my-apple-touch-icon-precomposed.png'             | []
+        'apple-touch-icon-precomposed.png/logo.png'       | []
+    }
+
+    void "#path under the mapping has no stand-in, and a root path has those of its name"() {
+        expect:
+        AssetPaths.assetUrl('GET', path, 'assets', ['apple-touch-icon-precomposed.png']).candidates == candidates
+        where: 'a page names the asset it asks for under the mapping, so a missing one there stays missing'
+        path                                       | candidates
+        '/apple-touch-icon-precomposed.png'        | ['/apple-touch-icon-precomposed.png', '/apple-touch-icon.png']
+        '/assets/apple-touch-icon-precomposed.png' | ['/apple-touch-icon-precomposed.png']
+    }
+
     void "rootPaths skips the blank entries a stray comma leaves, in '#configured'"() {
         expect: 'the same whether the string is split here, as in Grails, or by the Spring Boot binder'
         AssetPaths.rootPaths(configured, 'assets') == ['favicon.ico', 'apple-touch-icon.png']

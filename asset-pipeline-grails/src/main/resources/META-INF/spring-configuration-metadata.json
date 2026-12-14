@@ -45,8 +45,12 @@
     {
       "name": "grails.assets.rootPaths",
       "type": "java.util.List<java.lang.String>",
-      "description": "Assets also served at the root of the context under their own name, such as favicon.ico or apple-touch-icon.png. Each entry names one asset; a missing one passes the request on to the application.",
-      "defaultValue": []
+      "description": "Assets also served at the root of the context under their own name. Each entry names one asset; a missing one passes the request on to the application. Unless set, the icons browsers ask for there; an empty list serves none.",
+      "defaultValue": [
+        "favicon.ico",
+        "apple-touch-icon.png",
+        "apple-touch-icon-precomposed.png"
+      ]
     },
     {
       "name": "grails.assets.immutable",

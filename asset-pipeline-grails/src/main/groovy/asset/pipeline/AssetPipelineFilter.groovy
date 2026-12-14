@@ -48,10 +48,13 @@ class AssetPipelineFilter extends OncePerRequestFilter {
 	ServletContext     servletContext
 	/** The urls outside the mapping that name an asset, each without its leading slash, as AssetPaths.rootPaths reads them */
 	Collection<String> rootPaths = []
+	// Whether they were given, by the registrar or by the application: given none, the filter serves none
+	private boolean rootPathsGiven
 
 	// Read as the registrar reads them, so that a filter an application sets up itself may write /favicon.ico
 	void setRootPaths(final Collection<String> rootPaths) {
 		this.rootPaths = new LinkedHashSet<String>(AssetPaths.rootPaths(rootPaths, null))
+		rootPathsGiven = true
 	}
 
 	AssetPipelineFilter() {
@@ -65,9 +68,9 @@ class AssetPipelineFilter extends OncePerRequestFilter {
 		cache.maximumSize = ProductionAssetCache.maximumSizeOf(AssetPipelineConfigHolder.config)
 		// Read now, so a pattern that cannot be read stops the application rather than the first request
 		AssetPaths.immutable(AssetPipelineConfigHolder.config.get('immutable'))
-		if(!rootPaths) {
+		if(!rootPathsGiven) {
 			// A filter the application registers itself has not been given them, as the registrar's has
-			setRootPaths(AssetPaths.rootPaths(AssetPipelineConfigHolder.config.get('rootPaths'), null))
+			setRootPaths(AssetPaths.rootPathsOrDefault(AssetPipelineConfigHolder.config.get('rootPaths'), null))
 		}
 
 		// GenericFilterBean implements InitializingBean, so when this filter is a container-managed
@@ -100,13 +103,25 @@ class AssetPipelineFilter extends OncePerRequestFilter {
 			chain.doFilter(request, response)
 			return
 		}
-		String fileUri = assetUrl.path
 		if(assetUrl.rootPath) {
 			// One of the rootPaths, which name an asset from the root of the context. The application may answer
 			// such a url itself, so a missing asset passes the request on rather than ending it.
 			skipNotFound = true
 		}
 
+		// A root path with no asset of its own is answered with the first of its stand-ins that has one
+		for(final String candidate in assetUrl.candidates) {
+			serve(candidate, path, warDeployed, skipNotFound, request, response)
+			if(response.committed) {
+				return
+			}
+		}
+		chain.doFilter(request, response)
+	}
+
+	// Answers the request with the asset if there is one, and for a url under the mapping with a 404 if there is not.
+	// The response is left as it was for an asset that is missing when skipNotFound is set.
+	private void serve(String fileUri, final String path, final boolean warDeployed, final boolean skipNotFound, final HttpServletRequest request, final HttpServletResponse response) {
 		final String format       = servletContext.getMimeType(path)
 		final String encoding     = request.getParameter('encoding') ?: request.getCharacterEncoding()
 
@@ -382,10 +397,6 @@ class AssetPipelineFilter extends OncePerRequestFilter {
 					response.flushBuffer()
 				}				
 			}
-		}
-
-		if(!response.committed) {
-			chain.doFilter(request, response)
 		}
 	}
 }

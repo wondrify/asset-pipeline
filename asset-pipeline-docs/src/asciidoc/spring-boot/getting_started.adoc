@@ -35,7 +35,7 @@ class Application {
 
 By default a servlet filter will be registered to the url `/assets` from which all assets will be served.
 
-Assets that clients ask for by a fixed name at the root of a site, such as `/favicon.ico` or `/apple-touch-icon.png`, can be served there as well by listing them in `assets.rootPaths`. Each entry names one asset, and the filter is registered for its exact url:
+Assets that clients ask for by a fixed name at the root of a site are served there as well. With no configuration those are the icons browsers request whatever a page links to, `/favicon.ico`, `/apple-touch-icon.png` and `/apple-touch-icon-precomposed.png`, each served where the application has that asset. `assets.rootPaths` lists the assets served this way, and setting it replaces those three. Each entry names one asset, and the filter is registered for its exact url:
 
 [source,yml]
 ----
@@ -43,9 +43,12 @@ assets:
   rootPaths:
     - favicon.ico
     - apple-touch-icon.png
+    - apple-touch-icon-precomposed.png
 ----
 
-An entry that does not name a single asset, that has a character a url must encode, such as a space, that is under `WEB-INF` or `META-INF`, or that is already under `/assets`, stops the application from starting. A root url is answered only for `GET` and `HEAD`.
+An empty list, `rootPaths: []`, serves no asset at the root. An entry that does not name a single asset, that has a character a url must encode, such as a space, that is under `WEB-INF` or `META-INF`, or that is already under `/assets`, stops the application from starting. A root url is answered only for `GET` and `HEAD`, and one with no asset is passed on to the application, which may answer it itself, as Spring Boot does for a `favicon.ico` among its static resources.
+
+An apple-touch-icon asked for with `-precomposed`, with a size, such as `apple-touch-icon-120x120.png`, or with both, that has no asset of its own is answered with the name without `-precomposed` if that has one, and otherwise with `apple-touch-icon.png`, so the one file answers every such name listed.
 
 A compiled asset's digested url is cached for a year. Any other url, and every url when the application runs without a manifest or with `enableDigests` off, is sent `no-cache` with an ETag, since it may be sent different content tomorrow. The ETag carries the digest of the asset's content, so once the asset changes, a browser that holds the old one is sent the new one rather than told it has not changed. Assets that never change at their url although it has no digest, such as a webjar whose path carries its version, can be cached for a year as well by listing patterns, as `includes` takes, in `assets.immutable`:
 
